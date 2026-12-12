@@ -36,7 +36,7 @@ Where it looks for music, in order: `ms0:/MUSIC`, `ms0:/PSP/MUSIC`, the whole ca
 | X | Play / pause |
 | L / R | Previous / next track (L restarts the track if it has played more than 3 s) |
 | Left / Right | Seek back / forward 10 s (hold to repeat) |
-| Up | Show / hide the playback statistics line (see "If the sound stutters") |
+| Up | 16D sound: Off, Slow, Normal, Fast, then Off again (see "16D sound") |
 | Down | Next sound preset (Normal, Bass Boost, Bass Max, Hip Hop, Dance, Rock, Pop, Jazz, Classical, Vocal, Treble) |
 | Square | Next animation |
 | Triangle | Next colour theme |
@@ -45,6 +45,15 @@ Where it looks for music, in order: `ms0:/MUSIC`, `ms0:/PSP/MUSIC`, the whole ca
 | Start | Library (song list) |
 
 In the library: Up/Down move, Left/Right page, **Triangle** jumps to the song that is playing, X plays, Start or Circle goes back. The library shows only song names (no folders, no `.mp3`, no leading track numbers like `03 - `, and no download-site tags such as `(PagalWorld.com)`, `www.SongsPk.com -`, `320kbps` or `(Official Video)`); a long name scrolls when you select it. Press **Home** to quit. Volume is changed with the PSP's own volume keys.
+
+## 16D sound (for headphones)
+
+Press **Up** on the player screen and the music starts to travel in a circle around your head: it moves from the front to the right, behind you, to the left and back to the front, with a little room echo. It only works properly on **stereo headphones**; on the PSP's own speakers it just sounds odd, so switch it off there.
+
+- Up cycles **Off, Slow, Normal, Fast** (about 14, 8 and 4.5 seconds for one full circle). The player shows a `16D` mark in the second row while it is on. The same choice is in Settings under **16D sound**, and it is remembered.
+- "16D" is a name used by music channels, not a technical standard. What the player does is the usual "8D" circling plus extra depth: the sound reaches the far ear a little later, quieter and duller (this is how the brain tells left from right), it gets duller and echoes more when it is behind you or below you, and a small hall echo surrounds it.
+- It works together with the sound presets (Bass Boost, Jazz, ...). It makes the music a little quieter, so raise the PSP volume if needed.
+- The effect uses about as much processing as a sound preset, so it should not cause stutter.
 
 ## Lyrics
 
@@ -70,6 +79,8 @@ Limits: the PSP font has English letters only, so lyrics in other scripts (Hindi
 Select opens the settings; changes show live behind the menu and are saved to `settings.cfg` next to the EBOOT.
 
 - **Animation:** Bars, Prism (a beam of light through a glass prism; the rainbow spreads wider and throws sparks on every beat), Drift (a sports car sliding down a night road with tyre smoke; the music sets the speed and the smoke, and the beat makes the car pop flames and flash its lights), Aurora, Radial
+- **16D sound:** Off, Slow, Normal, Fast (see above)
+- **Stats box:** show the small box of playback numbers on the player screen (see "If the sound stutters")
 - **Sound:** Normal, Bass Boost, Bass Max, Hip Hop, Dance, Rock, Pop, Jazz, Classical, Vocal, Treble. This is a 5-band equaliser; the active preset is shown in the second row at the top of the player screen (for example `JAZZ`). Presets lower the overall level a little to avoid distortion, so raise the PSP volume if needed. Press **Down** on the player screen to cycle presets without opening the menu
 - **Colour theme:** Amber (black with amber highlights, the default), Paper (dark ink on cream with red highlights, and the cover is printed as a two-colour dither), Phosphor (green), Ice (blue), Coral
 - **Cover art:** Off, Colour (the real picture) or Themed (the picture recoloured in the theme's colours). The cover sits in a sharp square with accent brackets in the corners that breathe on the beat; songs without a usable cover show a plain tile with a music note
@@ -100,15 +111,15 @@ Select opens the settings; changes show live behind the menu and are saved to `s
 
 ## If the sound stutters
 
-Press **Up** on the player screen to show a small box of numbers under the top rows (two lines):
+Turn on **Stats box** in Settings (Select) to show a small box of numbers under the top rows of the player screen (two lines):
 
 `ahead 1024K   card<=12ms   dec<=3ms`
-`eq<=4ms   gap<=78ms   dry 0   blk 16`
+`fx<=4ms   gap<=78ms   dry 0   blk 16`
 
 - **ahead**: how much of the song is already loaded in memory (up to about 1024K). If this stays near 0, the card is the problem.
 - **card<=**: the slowest single read from the card, in milliseconds. A few hundred means a slow card or card reader.
 - **dec<=**: the slowest decode step, in milliseconds.
-- **eq<=**: the slowest pass of the sound-preset filter, in milliseconds (0 when the preset is Normal). It should stay far below 78.
+- **fx<=**: the slowest pass of the sound effects (preset filter and 16D), in milliseconds (0 when both are off). It should stay far below 78.
 - **gap<=**: the longest time between two hand-overs to the speaker. Normal is about 78 (3 blocks) or 157 at low sample rates. A much bigger number means the system paused the audio.
 - **dry**: how many times the decoder fell behind the speaker. Should stay 0.
 - **blk**: decoded blocks waiting, normally 14 to 16.

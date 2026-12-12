@@ -23,6 +23,8 @@
 #include "meta.h"
 #include "lyrics.h"
 #include "eq.h"
+#include "spatial.h"
+#include <stddef.h>
 
 PSP_MODULE_INFO("RetroPlayer", PSP_MODULE_USER, 1, 0);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER);
@@ -84,6 +86,7 @@ static volatile int g_wr, g_rd;                   /* ring write / read counters 
 static short g_out[3][OUT_FRAMES * 2] __attribute__((aligned(64)));   /* what the speaker is fed from */
 static int g_src_rate, g_src_n;                   /* audio channel we currently hold (0 = none) */
 static Eq g_eq;                                   /* sound preset filter (output thread only) */
+static Spatial g_sp;                              /* 16D sound (output thread only) */
 static volatile int g_viz_lag;                    /* how far the newest queued sound is ahead of what you hear */
 static short g_ring[RING_N];
 static volatile int g_ring_pos;
@@ -122,7 +125,9 @@ static void settings_load(void)
     snprintf(p, sizeof p, "%ssettings.cfg", g_dir);
     SceUID fd = sceIoOpen(p, PSP_O_RDONLY, 0777);
     if (fd < 0) return;
-    if (sceIoRead(fd, &t, sizeof t) == (int)sizeof t && t.magic == g_set.magic) {
+    t = g_set;                                         /* fields missing from an older, shorter file keep their defaults */
+    int got = sceIoRead(fd, &t, sizeof t);
+    if (got >= (int)offsetof(Settings, spatial) && t.magic == g_set.magic) {
         g_set = t;
         settings_clamp(&g_set);
     }
@@ -755,6 +760,7 @@ static int out_thread(SceSize args, void *argp)
     }
     g_viz_lag = outn * 3 / 2;
     eq_init(&g_eq, rate, g_set.eq);
+    sp_init(&g_sp, rate, g_set.spatial);
 
     while (!g_pl.stop) {
         if (g_pl.paused) { t_prev = 0; sceKernelDelayThread(20000); continue; }
@@ -787,6 +793,8 @@ static int out_thread(SceSize args, void *argp)
             if (want != g_eq.preset) eq_select(&g_eq, want);
             unsigned te = now_us();
             eq_process(&g_eq, o, outn);
+            if (g_set.spatial != g_sp.mode) sp_select(&g_sp, g_set.spatial);   /* 16D sound (headphones) */
+            sp_process(&g_sp, o, outn);
             int tms = (int)((now_us() - te) / 1000);
             if (tms > g_pl.eq_max_ms) g_pl.eq_max_ms = tms;
         }
@@ -938,7 +946,6 @@ static void present(int vblanks)
 static unsigned g_prev_btn;
 static int g_hold[4];
 static int g_hud = 1;
-static int g_info;                                /* Up button: playback statistics line */
 static int g_lyr_off;                             /* Circle: 1 = show the animation instead of the lyrics */
 static int g_battery = -1;
 static const unsigned k_dirs[4] = { PSP_CTRL_UP, PSP_CTRL_DOWN, PSP_CTRL_LEFT, PSP_CTRL_RIGHT };
@@ -1041,7 +1048,10 @@ int main(int argc, char **argv)
             }
             if (playing && (pressed & PSP_CTRL_LEFT))  g_pl.seek_s += -10;
             if (playing && (pressed & PSP_CTRL_RIGHT)) g_pl.seek_s += 10;
-            if (pressed & PSP_CTRL_UP) g_info = !g_info;                  /* show / hide the stats line */
+            if (pressed & PSP_CTRL_UP) {                                  /* next 16D setting: off, slow, normal, fast */
+                ui_settings_change(&g_set, UI_SET_SPATIAL, 1);
+                toast("16D sound:", sp_names[g_set.spatial]);
+            }
             if (pressed & PSP_CTRL_DOWN) {                                /* next sound preset */
                 ui_settings_change(&g_set, UI_SET_SOUND, 1);
                 toast("Sound:", eq_names[g_set.eq]);
@@ -1179,11 +1189,11 @@ int main(int argc, char **argv)
             u.show_help = frame < 240;
             u.toast = g_toast_t > 0 ? g_toast : NULL;
             ui_draw_player(&u, &g_set);
-            if (g_info) {                                /* what the audio pipeline is doing right now */
+            if (g_set.info) {                            /* what the audio pipeline is doing right now */
                 char st[96], st2[96];
                 const Theme *t = &viz_themes[g_set.theme];
                 snprintf(st, sizeof st, "ahead %dK   card<=%dms   dec<=%dms", (int)((g_ld.hi - g_ld.lo) / 1024), g_ld.max_ms, g_pl.dec_max_ms);
-                snprintf(st2, sizeof st2, "eq<=%dms   gap<=%dms   dry %d   blk %d", g_pl.eq_max_ms, g_pl.gap_max_ms, g_pl.dry, g_wr - g_rd);
+                snprintf(st2, sizeof st2, "fx<=%dms   gap<=%dms   dry %d   blk %d", g_pl.eq_max_ms, g_pl.gap_max_ms, g_pl.dry, g_wr - g_rd);
                 int sw = gfx_text_w(st, FONT_S) > gfx_text_w(st2, FONT_S) ? gfx_text_w(st, FONT_S) : gfx_text_w(st2, FONT_S);
                 gfx_rect(18, 42, sw + 20, 38, t->bg);
                 gfx_rect(18, 42, 3, 38, t->acc);

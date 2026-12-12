@@ -2,6 +2,7 @@
 #include <string.h>
 #include "ui.h"
 #include "eq.h"
+#include "spatial.h"
 #include "lyrics.h"
 
 /* ---------------- small helpers ---------------- */
@@ -206,7 +207,15 @@ void ui_draw_player(const UiInfo *u, const Settings *s)
         if (s->shuffle) strcat(buf, "SHUFFLE");
         if (s->repeat) { if (buf[0]) strcat(buf, "  "); strcat(buf, s->repeat == 2 ? "REPEAT ONE" : "REPEAT"); }
         if (s->eq > 0 && s->eq < EQ_PRESETS) { if (buf[0]) strcat(buf, "  "); upper(b, sizeof b, eq_names[s->eq]); strcat(buf, b); }
-        if (buf[0]) gfx_text(SCR_W - 18 - sw - 20 - gfx_text_w(buf, FONT_S), 22, buf, t->dim, FONT_S);
+        {
+            int xr = SCR_W - 18 - sw - 20;
+            int tw0 = buf[0] ? gfx_text_w(buf, FONT_S) : 0;
+            if (buf[0]) gfx_text(xr - tw0, 22, buf, t->dim, FONT_S);
+            if (s->spatial > 0) {                                    /* 16D is on: shown in the accent colour */
+                static const char *const d16 = "16D";
+                gfx_text(xr - tw0 - (buf[0] ? 14 : 0) - gfx_text_w(d16, FONT_S), 22, d16, t->acc, FONT_S);
+            }
+        }
         hrule(t, 36);
         hrule(t, 196);
 
@@ -240,7 +249,7 @@ void ui_draw_player(const UiInfo *u, const Settings *s)
             static const char *const h[4] = {
                 "X Play/Pause    L / R Track    Left / Right Seek",
                 "Down Sound    Square Animation    Triangle Theme",
-                "Up Stats    O Lyrics / hide text    Volume: PSP keys",
+                "Up 16D sound    O Lyrics / hide text    Volume: PSP keys",
                 "Start Library    Select Settings" };
             gfx_rect(26, 76, 428, 86, t->bg);
             box(26, 76, 428, 86, rule_col(t));
@@ -317,15 +326,15 @@ void ui_draw_list(const Settings *s, int count, int sel, int top, int playing,
 /* ---------------- settings ---------------- */
 
 static const char *const setting_labels[UI_SETTING_COUNT] = {
-    "Animation", "Colour theme", "Sound", "Cover art", "Sensitivity", "Speed", "Bars", "Glow",
-    "Auto-cycle", "Shuffle", "Repeat", "CPU speed", "Keep awake"
+    "Animation", "Colour theme", "Sound", "16D sound", "Cover art", "Sensitivity", "Speed", "Bars", "Glow",
+    "Auto-cycle", "Shuffle", "Repeat", "CPU speed", "Keep awake", "Stats box"
 };
 
 /* what kind of control an item is: 0 text, 1 on/off switch, 2 slider */
 static int setting_kind(int i)
 {
     if (i == UI_SET_SENS || i == UI_SET_SPEED) return 2;
-    if (i == UI_SET_GLOW || i == UI_SET_AUTO || i == UI_SET_SHUF || i == UI_SET_AWAKE) return 1;
+    if (i == UI_SET_GLOW || i == UI_SET_AUTO || i == UI_SET_SHUF || i == UI_SET_AWAKE || i == UI_SET_INFO) return 1;
     return 0;
 }
 
@@ -336,6 +345,7 @@ static int setting_value(const Settings *s, int i, char *out, int n)
     case UI_SET_ANIM:  snprintf(out, n, "%s", viz_anim_names[s->anim]); return 0;
     case UI_SET_THEME: snprintf(out, n, "%s", viz_themes[s->theme].name); return 0;
     case UI_SET_SOUND: snprintf(out, n, "%s", eq_names[s->eq]); return 0;
+    case UI_SET_SPATIAL: snprintf(out, n, "%s", sp_names[s->spatial]); return 0;
     case UI_SET_COVER: snprintf(out, n, "%s", s->cover == 2 ? "Themed" : (s->cover ? "Colour" : "Off")); return 0;
     case UI_SET_SENS:  snprintf(out, n, "%d", s->sens); return s->sens;
     case UI_SET_SPEED: snprintf(out, n, "%d", s->speed); return s->speed;
@@ -345,6 +355,7 @@ static int setting_value(const Settings *s, int i, char *out, int n)
     case UI_SET_SHUF:  snprintf(out, n, "%s", s->shuffle ? "On" : "Off"); return s->shuffle;
     case UI_SET_REP:   snprintf(out, n, "%s", s->repeat == 2 ? "One song" : (s->repeat ? "All" : "Off")); return 0;
     case UI_SET_CPU:   snprintf(out, n, "%d MHz", s->cpu333 ? 333 : 222); return 0;
+    case UI_SET_INFO:  snprintf(out, n, "%s", s->info ? "On" : "Off"); return s->info;
     default:           snprintf(out, n, "%s", s->keepawake ? "On" : "Off"); return s->keepawake;
     }
 }
@@ -356,6 +367,8 @@ int ui_settings_change(Settings *s, int item, int dir)
     case UI_SET_ANIM:  s->anim = (s->anim + dir + NUM_ANIMS) % NUM_ANIMS; break;
     case UI_SET_THEME: s->theme = (s->theme + dir + NUM_THEMES) % NUM_THEMES; break;
     case UI_SET_SOUND: s->eq = (s->eq + dir + EQ_PRESETS) % EQ_PRESETS; break;
+    case UI_SET_SPATIAL: s->spatial = (s->spatial + dir + SP_MODES) % SP_MODES; break;
+    case UI_SET_INFO:  s->info = !s->info; break;
     case UI_SET_COVER: s->cover = (s->cover + dir + 3) % 3; break;
     case UI_SET_SENS:  s->sens += dir; break;
     case UI_SET_SPEED: s->speed += dir; break;
@@ -375,7 +388,7 @@ void ui_draw_settings(const Settings *s, int sel)
 {
     const Theme *t = &viz_themes[s->theme];
     char val[40], buf[40];
-    const int y0 = 24, rh = 16, vx = 250;
+    const int y0 = 22, rh = 14, vx = 250;
     const uint32_t sc = sel_col(t);
 
     viz_backdrop(s);
@@ -391,17 +404,17 @@ void ui_draw_settings(const Settings *s, int sel)
             const char *w = v ? "ON" : "OFF";
             int bw = 34;
             if (v) {
-                gfx_rect(vx, y + 1, bw, 13, on);
-                gfx_text(vx + (bw - gfx_text_w(w, FONT_S)) / 2, y + 2, w, isel ? sc : t->bg, FONT_S);
+                gfx_rect(vx, y + 1, bw, 12, on);
+                gfx_text(vx + (bw - gfx_text_w(w, FONT_S)) / 2, y + 1, w, isel ? sc : t->bg, FONT_S);
             } else {
-                box(vx, y + 1, bw, 13, isel ? t->bg : rule_col(t));
-                gfx_text(vx + (bw - gfx_text_w(w, FONT_S)) / 2, y + 2, w, isel ? t->bg : t->dim, FONT_S);
+                box(vx, y + 1, bw, 12, isel ? t->bg : rule_col(t));
+                gfx_text(vx + (bw - gfx_text_w(w, FONT_S)) / 2, y + 1, w, isel ? t->bg : t->dim, FONT_S);
             }
         } else if (kind == 2) {                                  /* slider: a row of small blocks */
             int max = i == UI_SET_SENS ? 10 : 9;
             for (int k = 0; k < max; k++) {
                 uint32_t c = k < v ? on : (isel ? gfx_mix(sc, t->bg, 110) : rule_col(t));
-                gfx_rect(vx + k * 10, y + 3, 8, 9, c);
+                gfx_rect(vx + k * 10, y + 2, 8, 9, c);
             }
             gfx_text(vx + max * 10 + 8, y, val, isel ? t->bg : t->dim, FONT_M);
         } else {

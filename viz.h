@@ -32,6 +32,8 @@ typedef struct {
     int volume;      /* unused: volume is set with the PSP's own keys */
     int cover;       /* 0 off, 1 colour, 2 themed (palette-mapped) */
     int eq;          /* sound preset, 0..EQ_PRESETS-1 (0 = normal) */
+    int spatial;     /* 16D sound: 0 off, 1 slow, 2 normal, 3 fast (see spatial.h) */
+    int info;        /* show the playback statistics box */
 } Settings;
 
 typedef struct {

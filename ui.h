@@ -24,6 +24,7 @@ typedef struct {
     int frame;                     /* free-running frame counter */
     int hud;                       /* 0 = visuals only */
     int show_help;                 /* controls hint line */
+    int lyrics;                    /* 1 = show the lyrics next to the cover */
     const char *toast;             /* short message or NULL */
 } UiInfo;
 

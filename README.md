@@ -40,11 +40,30 @@ Where it looks for music, in order: `ms0:/MUSIC`, `ms0:/PSP/MUSIC`, the whole ca
 | Down | Next sound preset (Normal, Bass Boost, Bass Max, Hip Hop, Dance, Rock, Pop, Jazz, Classical, Vocal, Treble) |
 | Square | Next animation |
 | Triangle | Next colour theme |
-| Circle | Hide / show the text overlay |
+| Circle | Cycle: synced lyrics, then animation only (no text), then text hidden, then back to lyrics (without lyrics it just hides / shows the text) |
 | Select | Settings |
 | Start | Library (song list) |
 
 In the library: Up/Down move, Left/Right page, **Triangle** jumps to the song that is playing, X plays, Start or Circle goes back. The library shows only song names (no folders, no `.mp3`, no leading track numbers like `03 - `, and no download-site tags such as `(PagalWorld.com)`, `www.SongsPk.com -`, `320kbps` or `(Official Video)`); a long name scrolls when you select it. Press **Home** to quit. Volume is changed with the PSP's own volume keys.
+
+## Lyrics
+
+Lyrics show beside the cover while a song plays: the line being sung is lit in the accent colour, the lines around it fade, and the list slides up as the song goes on. Press **Circle** to switch between lyrics, the plain animation and a clean screen.
+
+The player looks for lyrics in this order:
+
+1. A **`.lrc` file with exactly the same name as the song**, in the same folder. `Blinding Lights.mp3` needs `Blinding Lights.lrc`. This is the normal way and the one that gives proper sync.
+2. Lyrics stored **inside the MP3's ID3 tag** (synced lyrics, or ordinary lyrics text that may itself be in `.lrc` form).
+
+If the lyrics have no times (plain text), the lines are spread evenly across the song and the screen shows `APPROX TIMING`, so they only roughly follow the music.
+
+**Getting `.lrc` files:** the `lyrics-helper` folder is a small tool for your **PC** (not for the PSP). It needs Python 3 and an internet connection. It reads each song's tag and file name, looks the song up on [lrclib.net](https://lrclib.net) (a free lyrics database), and saves `<song name>.lrc` next to each MP3. Put the music on the PC first, run it, then copy the songs and the new `.lrc` files to the M2 card.
+
+- Windows: double-click **`Get lyrics.bat`** and type or paste the music folder.
+- Any system: `python get_lyrics.py "D:\MUSIC"`
+- `--plain` also saves lyrics that have no times, `--force` replaces `.lrc` files you already have, `--help` lists the rest.
+
+Limits: the PSP font has English letters only, so lyrics in other scripts (Hindi in Devanagari, for example) would show as `?`; the helper skips those, so look for a romanised version and save it by hand as a `.lrc` file. Accented letters are shown without their accents. At most 600 lines per song are kept.
 
 ## Customising
 
@@ -67,7 +86,7 @@ Select opens the settings; changes show live behind the menu and are saved to `s
 - **MP3 only.** The PSP's decoder handles nothing else here. Convert other formats first, for example:
   `ffmpeg -i song.flac -codec:a libmp3lame -q:a 2 song.mp3`
 - The total time shown is estimated from the bit rate, so it can be off for variable-bit-rate files (marked with `~`).
-- Library names come from the file names. Titles and artists on the player screen come from ID3v2.3 / v2.4 tags; text outside plain ASCII shows as `?`. The same site tags are hidden there too. Without a tag the file name and folder name are used. (Only the file name shown on screen is cleaned; your files are never renamed.)
+- Library names come from the file names. Lyrics need a `.lrc` file or a lyrics tag (see Lyrics above). Titles and artists on the player screen come from ID3v2.3 / v2.4 tags; text outside plain ASCII shows as `?`. The same site tags are hidden there too. Without a tag the file name and folder name are used. (Only the file name shown on screen is cleaned; your files are never renamed.)
 - Cover art is read from the MP3's ID3v2 tag. Normal (baseline) JPEG covers work; progressive JPEG and PNG covers are not supported and show the gradient tile with the music note instead.
 - Volume is not controlled in the app: use the PSP's own volume keys.
 - Seeking and mono MP3 files are the parts most likely to need adjusting after a real-hardware test.

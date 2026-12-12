@@ -62,6 +62,14 @@ void meta_read(const char *path, Meta *m)
                 unsigned char d[256];
                 int n = fsz < 256 ? fsz : 256;
                 if (sceIoRead(fd, d, n) == n) text_to_ascii(is_title ? m->title : m->artist, 96, d, n);
+            } else if ((!memcmp(fh, "SYLT", 4) || !memcmp(fh, "USLT", 4)) && fsz >= 8 && fsz <= 120000) {
+                int kind = fh[0] == 'S' ? 2 : 1;                 /* timed lyrics are better than plain ones */
+                if (kind > m->lyr_kind) {
+                    m->lyr_kind = kind;
+                    m->lyr_off = pos + 10;
+                    m->lyr_len = fsz;
+                    m->lyr_unsync = (ver == 4 && (fh[9] & 0x02)) ? 1 : 0;
+                }
             } else if (!memcmp(fh, "APIC", 4) && m->cover_len == 0) {
                 m->cover_off = pos + 10;
                 m->cover_len = fsz;

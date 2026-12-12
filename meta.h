@@ -8,6 +8,9 @@ typedef struct {
     int  audio_start;                 /* offset of the first MP3 frame */
     int  cover_off, cover_len;        /* APIC frame data inside the file, 0 if none */
     int  cover_unsync;
+    int  lyr_off, lyr_len;            /* lyrics frame (USLT or SYLT) inside the file, lyr_kind 0 if none */
+    int  lyr_kind;                    /* 1 = USLT (text), 2 = SYLT (text with times) */
+    int  lyr_unsync;
 } Meta;
 
 void meta_read(const char *path, Meta *m);

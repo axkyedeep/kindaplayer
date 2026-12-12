@@ -21,6 +21,7 @@
 #include "ui.h"
 #include "cover.h"
 #include "meta.h"
+#include "lyrics.h"
 #include "eq.h"
 
 PSP_MODULE_INFO("RetroPlayer", PSP_MODULE_USER, 1, 0);
@@ -810,11 +811,13 @@ out:
 
 static int g_hist[64], g_hist_n;
 static int g_cover_pending;                       /* load the cover once the sound is flowing */
+static int g_lyr_pending;                         /* ... and the lyrics, a moment later */
 
 static void player_stop(void)
 {
     SceUID *t[3] = { &g_pl.th_dec, &g_pl.th_out, &g_pl.th_ldr };
     g_cover_pending = 0;
+    g_lyr_pending = 0;
     if (g_pl.th_dec < 0 && g_pl.th_out < 0 && g_pl.th_ldr < 0) return;
     g_pl.stop = 1;
     for (int i = 0; i < 3; i++) {
@@ -881,6 +884,8 @@ static int player_start(int idx, int push_history)
     /* the cover is read later (see cover_due) so it never competes with the first song data */
     cover_clear();                                           /* vinyl until the new cover is ready */
     g_cover_pending = g_set.cover;
+    lyr_clear();
+    g_lyr_pending = 1;
     return 0;
 }
 
@@ -934,6 +939,7 @@ static unsigned g_prev_btn;
 static int g_hold[4];
 static int g_hud = 1;
 static int g_info;                                /* Up button: playback statistics line */
+static int g_lyr_off;                             /* Circle: 1 = show the animation instead of the lyrics */
 static int g_battery = -1;
 static const unsigned k_dirs[4] = { PSP_CTRL_UP, PSP_CTRL_DOWN, PSP_CTRL_LEFT, PSP_CTRL_RIGHT };
 
@@ -1042,7 +1048,11 @@ int main(int argc, char **argv)
             }
             if (pressed & PSP_CTRL_SQUARE) { ui_settings_change(&g_set, UI_SET_ANIM, 1); toast(viz_anim_names[g_set.anim], NULL); autocycle_t = 0; }
             if (pressed & PSP_CTRL_TRIANGLE) { ui_settings_change(&g_set, UI_SET_THEME, 1); toast(viz_themes[g_set.theme].name, NULL); }
-            if (pressed & PSP_CTRL_CIRCLE) { g_hud = !g_hud; g_toast_t = 0; }
+            if (pressed & PSP_CTRL_CIRCLE) {                              /* lyrics -> animation only -> no text -> lyrics ... */
+                if (g_hud && lyr_count > 0 && !g_lyr_off) { g_lyr_off = 1; toast("Animation only", NULL); }
+                else if (g_hud) { g_hud = 0; g_lyr_off = 0; g_toast_t = 0; }
+                else { g_hud = 1; if (lyr_count > 0) toast("Lyrics", NULL); else g_toast_t = 0; }
+            }
             if (pressed & PSP_CTRL_START) {
                 mode = MODE_LIST;
                 sel = g_cur >= 0 ? g_cur : 0;
@@ -1077,6 +1087,13 @@ int main(int argc, char **argv)
             if (changed && set_sel == UI_SET_COVER && g_set.cover && !cover_ok && g_cur >= 0)
                 meta_load_cover(g_paths[g_cur], &g_meta);        /* cover switched on mid-track */
             if (pressed & (PSP_CTRL_CIRCLE | PSP_CTRL_SELECT | PSP_CTRL_START)) { settings_save(); mode = MODE_PLAYER; }
+        }
+
+        /* ---- lyrics: a small file, read once the sound is flowing (before the cover, which takes longer) ---- */
+        if (g_lyr_pending && player_active() && g_pl.info_ready && g_wr >= PREBUF &&
+            (g_ld.hi - g_ld.lo >= 256 * 1024 || g_ld.eof) && g_cur >= 0) {
+            g_lyr_pending = 0;
+            lyr_load(g_paths[g_cur], &g_meta, g_pl.total_ms);
         }
 
         /* ---- cover art: read once the sound is flowing and the first seconds are loaded ---- */
@@ -1116,7 +1133,8 @@ int main(int argc, char **argv)
         } else {
             viz_analyze(NULL, &g_set);
         }
-        viz_draw(&g_set);
+        int lyr_on = mode == MODE_PLAYER && g_hud && !g_lyr_off && lyr_count > 0 && g_ntracks > 0 && load_err >= 0;
+        if (mode == MODE_PLAYER || g_ntracks == 0 || load_err < 0) viz_draw_mode(&g_set, !lyr_on);
 
         /* ---- interface ---- */
         if (g_toast_t > 0) g_toast_t--;
@@ -1157,6 +1175,7 @@ int main(int argc, char **argv)
             u.battery = g_battery;
             u.frame = frame;
             u.hud = g_hud;
+            u.lyrics = lyr_on;
             u.show_help = frame < 240;
             u.toast = g_toast_t > 0 ? g_toast : NULL;
             ui_draw_player(&u, &g_set);

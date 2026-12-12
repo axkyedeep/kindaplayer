@@ -742,13 +742,21 @@ static void draw_cover_tile(const Theme *t, const Settings *s)
     gfx_rect(x + size + off - len, y + size + off - 2, len, 2, c); gfx_rect(x + size + off - 2, y + size + off - len, 2, len, c);
 }
 
-void viz_draw(const Settings *s)
+void viz_draw(const Settings *s) { viz_draw_mode(s, 1); }
+
+/* draw_anim = 0: only the page and the cover (the lyrics view puts text where the animation would be) */
+void viz_draw_mode(const Settings *s, int draw_anim)
 {
     const Theme *t = &viz_themes[s->theme];
     uint32_t *real = gfx_fb;
 
     tm += s->speed * 0.2f * (0.6f + viz.level * 1.6f);
     frames++;
+    if (!draw_anim) {
+        viz_backdrop(s);
+        if (s->cover) draw_cover_tile(t, s);
+        return;
+    }
     gfx_fb = canvas;
     switch (s->anim) {
     case 0: anim_bars(t, s);    break;

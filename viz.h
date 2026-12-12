@@ -55,6 +55,7 @@ void viz_init(void);
 void viz_analyze(const int16_t *mono, const Settings *s);
 /* Draw the selected animation full-screen into gfx_fb. */
 void viz_draw(const Settings *s);
+void viz_draw_mode(const Settings *s, int draw_anim);   /* draw_anim 0: page and cover only */
 /* page background with the faint grid; the whole screen, or only the rows y0..y1-1 */
 void viz_backdrop(const Settings *s);
 void viz_backdrop_rows(const Settings *s, int y0, int y1);

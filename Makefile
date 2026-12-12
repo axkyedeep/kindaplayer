@@ -4,7 +4,7 @@ TARGET = RetroPlayer
 # If a file exists in both places, the one next to the Makefile is used.
 VPATH = src
 INCDIR = . src
-OBJS = main.o gfx.o viz.o ui.o cover.o meta.o eq.o
+OBJS = main.o gfx.o viz.o ui.o cover.o meta.o eq.o lyrics.o
 
 CFLAGS = -O2 -G0 -Wall -std=gnu99
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti

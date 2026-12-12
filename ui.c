@@ -2,6 +2,7 @@
 #include <string.h>
 #include "ui.h"
 #include "eq.h"
+#include "lyrics.h"
 
 /* ---------------- small helpers ---------------- */
 
@@ -98,6 +99,86 @@ static void toast_pill(const Theme *t, const char *msg)
     gfx_text(x + 14, y + 5, msg, t->bg, FONT_M);
 }
 
+
+/* ---------------- lyrics ---------------- */
+
+/* splits a lyric line into at most two rows of cpl characters (cut at a space when possible; "..." if it is still too long) */
+static int wrap_rows(const char *s, int cpl, char rows[2][120])
+{
+    int n = (int)strlen(s);
+    rows[0][0] = rows[1][0] = 0;
+    if (cpl > 100) cpl = 100;
+    if (n <= cpl) { snprintf(rows[0], 120, "%s", s); return 1; }
+    int cut = cpl;
+    while (cut > cpl / 2 && s[cut] != ' ') cut--;
+    if (s[cut] != ' ') cut = cpl;
+    snprintf(rows[0], 120, "%.*s", cut, s);
+    const char *rest = s + cut;
+    while (*rest == ' ') rest++;
+    int rn = (int)strlen(rest);
+    if (rn <= cpl) snprintf(rows[1], 120, "%s", rest);
+    else snprintf(rows[1], 120, "%.*s...", cpl - 3, rest);
+    return 2;
+}
+
+/* the lines of the song, with the current one lit; the whole list slides up as the song moves on */
+static void lyrics_panel(const UiInfo *u, const Settings *s, const Theme *t)
+{
+    static int last_cur = -2, last_h;
+    static float slide;
+    const int top = 40, bot = 194, cy = (top + bot) / 2, stride = 17, gap = 8;
+    const int px = s->cover ? 180 : 24, pw = SCR_W - 18 - px;
+    const int cpl = pw / gfx_text_w("M", FONT_M);
+    char rows[2][120];
+
+    int cur = lyr_at(u->pos_ms + 250);                           /* light a line a moment early so it is read in time */
+    int nrow = cur >= 0 ? wrap_rows(lyr_text(cur), cpl, rows) : 1;
+    int hcur = nrow * stride;
+    if (cur != last_cur) {
+        if (cur == last_cur + 1 && last_cur >= 0) slide += (float)(last_h + gap);
+        else slide = 0.0f;                                       /* a jump (seeking, a new song): no sliding */
+        last_cur = cur; last_h = hcur;
+    }
+    slide *= 0.70f;
+    if (slide < 0.5f) slide = 0.0f;
+
+    uint32_t base = body_col(t);
+    float pulse = viz.beat;
+    uint32_t litc = gfx_mix(t->acc, t->text, (int)(pulse * 90.0f));
+    int y_cur = cy - hcur / 2 + (int)slide;
+    if (cur >= 0) gfx_rect(px - 10, y_cur + 1, 2, hcur - 3, t->acc);
+
+    for (int dir = -1; dir <= 1; dir += 2) {                     /* up from the current line, then down */
+        int i = cur + dir, y = dir < 0 ? y_cur : y_cur + hcur;
+        if (cur < 0 && dir < 0) continue;
+        if (cur < 0) { i = 0; y = cy + (int)slide; }
+        for (int k = 1; i >= 0 && i < lyr_count && k < 9; i += dir, k++) {
+            int nr = wrap_rows(lyr_text(i), cpl, rows), h = nr * stride;
+            int ty = dir < 0 ? y - gap - h : y + gap;
+            if (cur < 0) ty = y;
+            if (ty + h < top || ty > bot) break;
+            int fade = 235 - k * 42;
+            if (fade < 60) fade = 60;
+            uint32_t c = gfx_mix(t->bg, base, fade);
+            for (int r = 0; r < nr; r++) {
+                int ry = ty + r * stride, edge = ry - top < bot - (ry + stride) ? ry - top : bot - (ry + stride);
+                if (edge < 0) continue;
+                gfx_text(px, ry, rows[r], edge < 18 ? gfx_mix(t->bg, c, edge * 256 / 18) : c, FONT_M);
+            }
+            y = dir < 0 ? ty : ty + h;
+            if (cur < 0) y = ty + h + gap;
+        }
+    }
+    if (cur >= 0) {
+        int nr = wrap_rows(lyr_text(cur), cpl, rows);
+        for (int r = 0; r < nr; r++) {
+            int ry = y_cur + r * stride;
+            if (ry >= top - 2 && ry + stride <= bot + 2) gfx_text(px, ry, rows[r], litc, FONT_M);
+        }
+    }
+    if (!lyr_synced) gfx_text(px + pw - gfx_text_w("APPROX TIMING", FONT_S), top + 1, "APPROX TIMING", t->dim, FONT_S);
+}
+
 /* ---------------- player ---------------- */
 
 void ui_draw_player(const UiInfo *u, const Settings *s)
@@ -153,11 +234,13 @@ void ui_draw_player(const UiInfo *u, const Settings *s)
         gfx_rect(bx, by, fw, bh, t->acc);
         gfx_rect(bx + fw - 2, by, 2, bh, t->text);
 
+        if (u->lyrics && lyr_count > 0) lyrics_panel(u, s, t);
+
         if (u->show_help && !u->toast) {
             static const char *const h[4] = {
                 "X Play/Pause    L / R Track    Left / Right Seek",
                 "Down Sound    Square Animation    Triangle Theme",
-                "Up Stats    O Hide screen text    Volume: PSP keys",
+                "Up Stats    O Lyrics / hide text    Volume: PSP keys",
                 "Start Library    Select Settings" };
             gfx_rect(26, 76, 428, 86, t->bg);
             box(26, 76, 428, 86, rule_col(t));

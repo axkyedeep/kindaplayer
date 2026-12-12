@@ -4,7 +4,7 @@
 #include "gfx.h"
 #include "viz.h"
 
-#define UI_LIST_ROWS 8             /* songs visible in the library */
+#define UI_LIST_ROWS 10            /* songs visible in the library */
 
 /* items of the settings screen, in the order they appear */
 enum {

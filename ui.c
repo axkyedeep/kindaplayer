@@ -33,71 +33,69 @@ static void fmt_time(char *out, int ms)
     snprintf(out, 16, "%d:%02d", ms / 60000, (ms / 1000) % 60);
 }
 
-static uint32_t body_col(const Theme *t) { return gfx_mix(t->dim, t->text, 170); }
-
-/* small rounded label; returns the x where it ends */
-static int pill(const Theme *t, int x, int y, const char *s, uint32_t fg, uint32_t fill_a, uint32_t fill_b, int alpha)
+static void upper(char *o, int n, const char *s)
 {
-    int w = gfx_text_w(s, FONT_S) + 16;
-    gfx_rrect(x, y, w, 17, 8, fill_a, fill_b, alpha);
-    gfx_text(x + 8, y + 1, s, fg, FONT_S);
-    (void)t;
-    return x + w;
+    int i = 0;
+    for (; s[i] && i < n - 1; i++) o[i] = (s[i] >= 'a' && s[i] <= 'z') ? (char)(s[i] - 32) : s[i];
+    o[i] = 0;
 }
 
-static void chevron(float x, float y, int dir, uint32_t c)
+static uint32_t rule_col(const Theme *t) { return gfx_mix(t->bg, t->text, t->light ? 70 : 46); }   /* thin lines */
+static uint32_t body_col(const Theme *t) { return gfx_mix(t->dim, t->text, 150); }                  /* list text */
+static uint32_t sel_col(const Theme *t)  { return t->light ? t->text : t->acc; }                    /* selected row */
+
+static void hrule(const Theme *t, int y) { gfx_rect(0, y, SCR_W, 1, rule_col(t)); }
+
+/* the top row of every screen: accent tick, name on the left, something on the right */
+static void top_row(const Theme *t, const char *left, const char *right, uint32_t right_col)
 {
-    float a = dir < 0 ? 4.0f : 0.0f, b = dir < 0 ? 0.0f : 4.0f;
-    gfx_line_aa(x + a, y, x + b, y + 4.0f, 1.6f, c, 256);
-    gfx_line_aa(x + b, y + 4.0f, x + a, y + 8.0f, 1.6f, c, 256);
+    gfx_rect(0, 0, 4, 17, t->acc);
+    gfx_text(18, 3, left, t->text, FONT_S);
+    if (right) gfx_text(SCR_W - 18 - gfx_text_w(right, FONT_S), 3, right, right_col, FONT_S);
+    hrule(t, 18);
 }
 
-/* PSP button symbol in a small disc: 0 cross, 1 circle, 2 triangle, 3 square */
-static void button_icon(const Theme *t, float cx, float cy, int kind)
+/* a key name in a small filled box, then what it does; returns the x where it ends */
+static int key_hint(const Theme *t, int x, int y, const char *key, const char *what)
 {
-    uint32_t c = t->text;
-    gfx_circle(cx, cy, 7.0f, c, 36);
-    switch (kind) {
-    case 0:
-        gfx_line_aa(cx - 2.8f, cy - 2.8f, cx + 2.8f, cy + 2.8f, 1.5f, c, 240);
-        gfx_line_aa(cx - 2.8f, cy + 2.8f, cx + 2.8f, cy - 2.8f, 1.5f, c, 240);
-        break;
-    case 1: gfx_ring(cx, cy, 3.2f, 1.5f, c, 240); break;
-    case 2:
-        gfx_line_aa(cx, cy - 3.4f, cx - 3.4f, cy + 2.6f, 1.4f, c, 240);
-        gfx_line_aa(cx - 3.4f, cy + 2.6f, cx + 3.4f, cy + 2.6f, 1.4f, c, 240);
-        gfx_line_aa(cx + 3.4f, cy + 2.6f, cx, cy - 3.4f, 1.4f, c, 240);
-        break;
-    default:
-        gfx_line_aa(cx - 3.0f, cy - 3.0f, cx + 3.0f, cy - 3.0f, 1.4f, c, 240);
-        gfx_line_aa(cx + 3.0f, cy - 3.0f, cx + 3.0f, cy + 3.0f, 1.4f, c, 240);
-        gfx_line_aa(cx + 3.0f, cy + 3.0f, cx - 3.0f, cy + 3.0f, 1.4f, c, 240);
-        gfx_line_aa(cx - 3.0f, cy + 3.0f, cx - 3.0f, cy - 3.0f, 1.4f, c, 240);
-        break;
-    }
+    int kw = gfx_text_w(key, FONT_S) + 10;
+    gfx_rect(x, y, kw, 14, body_col(t));
+    gfx_text(x + 5, y + 1, key, t->bg, FONT_S);
+    gfx_text(x + kw + 6, y + 1, what, t->dim, FONT_S);
+    return x + kw + 6 + gfx_text_w(what, FONT_S) + 16;
 }
 
-typedef struct { int kind; const char *label; } Hint;      /* kind -1: text only */
-
-/* a centred row of button hints */
-static void hint_row(const Theme *t, int y, const Hint *h, int n)
+static int battery(const Theme *t, int pct, int xr, int y)       /* returns the x where it starts */
 {
-    int total = 0;
-    for (int i = 0; i < n; i++) total += (h[i].kind >= 0 ? 20 : 0) + gfx_text_w(h[i].label, FONT_S) + (i + 1 < n ? 16 : 0);
-    int x = (SCR_W - total) / 2;
-    for (int i = 0; i < n; i++) {
-        if (h[i].kind >= 0) { button_icon(t, x + 7.0f, y + 7.5f, h[i].kind); x += 20; }
-        gfx_text(x, y, h[i].label, t->dim, FONT_S);
-        x += gfx_text_w(h[i].label, FONT_S) + 16;
-    }
+    char b[8];
+    if (pct > 100) pct = 100;
+    snprintf(b, sizeof b, "%d%%", pct);
+    uint32_t bc = pct <= 15 ? RGB(240, 90, 80) : t->text, ln = gfx_mix(t->bg, bc, 150);
+    int ix = xr - 18;
+    gfx_rect(ix, y, 16, 1, ln); gfx_rect(ix, y + 8, 16, 1, ln);
+    gfx_rect(ix, y, 1, 9, ln);  gfx_rect(ix + 15, y, 1, 9, ln);
+    gfx_rect(ix + 16, y + 3, 2, 3, ln);
+    int fw = 12 * pct / 100;
+    if (fw < 1) fw = 1;
+    gfx_rect(ix + 2, y + 2, fw, 5, bc);
+    int tx = ix - 8 - gfx_text_w(b, FONT_S);
+    gfx_text(tx, y - 3, b, t->text, FONT_S);
+    return tx;
+}
+
+/* a frame of 1 px lines */
+static void box(int x, int y, int w, int h, uint32_t c)
+{
+    gfx_rect(x, y, w, 1, c); gfx_rect(x, y + h - 1, w, 1, c);
+    gfx_rect(x, y, 1, h, c); gfx_rect(x + w - 1, y, 1, h, c);
 }
 
 static void toast_pill(const Theme *t, const char *msg)
 {
-    int w = gfx_text_w(msg, FONT_M) + 44, x = (SCR_W - w) / 2, y = 140;
-    gfx_rrect(x - 1, y - 1, w + 2, 36, 18, t->c1, t->c3, 220);
-    gfx_rrect(x, y, w, 34, 17, t->bg, t->bg, 245);
-    gfx_text(x + 22, y + 8, msg, t->text, FONT_M);
+    int w = gfx_text_w(msg, FONT_M) + 28, x = (SCR_W - w) / 2, y = 160;
+    gfx_blend_rect(x + 3, y + 3, w, 24, RGB(0, 0, 0), 110);
+    gfx_rect(x, y, w, 24, sel_col(t));
+    gfx_text(x + 14, y + 5, msg, t->bg, FONT_M);
 }
 
 /* ---------------- player ---------------- */
@@ -108,67 +106,63 @@ void ui_draw_player(const UiInfo *u, const Settings *s)
     char buf[160], a[16], b[16];
 
     if (u->hud) {
-        for (int y = 0; y < 34; y++) gfx_blend_rect(0, y, SCR_W, 1, t->bg, 190 - y * 190 / 34);   /* soft top shade */
-        int x = pill(t, 12, 7, viz_anim_names[s->anim], t->text, t->text, t->text, 30);
-        pill(t, x + 6, 7, t->name, t->text, t->text, t->text, 30);
-        if (u->battery >= 0) {
-            int pct = u->battery > 100 ? 100 : u->battery;
-            snprintf(buf, sizeof buf, "%d%%", pct);
-            int bx = SCR_W - 14 - 26;
-            uint32_t bc = pct <= 15 ? RGB(240, 90, 80) : t->text;
-            gfx_rrect(bx, 10, 22, 11, 3, bc, bc, 70);
-            gfx_rrect(bx + 2, 12, 18 * pct / 100 > 2 ? 18 * pct / 100 : 2, 7, 2, bc, bc, 256);
-            gfx_rect(bx + 22, 13, 2, 5, gfx_mix(t->bg, bc, 150));
-            gfx_text(bx - 6 - gfx_text_w(buf, FONT_S), 8, buf, t->text, FONT_S);
-        }
+        viz_backdrop_rows(s, 0, 38);                                 /* the animation lives between the two panels */
+        viz_backdrop_rows(s, 197, SCR_H);
 
-        /* bottom card: title, artist, and one line with the progress bar */
-        const int cx = 12, cy = 194, cw = 456, ch = 70, ix = 28, iw = 424;
-        gfx_rrect(cx, cy, cw, ch, 14, t->bg, t->bg, 224);
+        /* top: animation and theme / battery, then track number and state */
+        upper(buf, sizeof buf, viz_anim_names[s->anim]);
+        upper(a, sizeof a, t->name);
+        top_row(t, buf, NULL, 0);
+        int bl = SCR_W - 18;
+        if (u->battery >= 0) bl = battery(t, u->battery, SCR_W - 18, 6);
+        gfx_text(bl - (u->battery >= 0 ? 18 : 0) - gfx_text_w(a, FONT_S), 3, a, t->dim, FONT_S);
+        snprintf(buf, sizeof buf, "TRK %02d/%02d", u->track_no, u->track_cnt);
+        gfx_text(18, 22, buf, t->text, FONT_S);
+        const char *state = u->paused ? "PAUSED" : "PLAYING";
+        int sw = gfx_text_w(state, FONT_S);
+        gfx_text(SCR_W - 18 - sw, 22, state, t->acc, FONT_S);
+        buf[0] = 0;                                                  /* only what is switched on */
+        if (s->shuffle) strcat(buf, "SHUFFLE");
+        if (s->repeat) { if (buf[0]) strcat(buf, "  "); strcat(buf, s->repeat == 2 ? "REPEAT ONE" : "REPEAT"); }
+        if (s->eq > 0 && s->eq < EQ_PRESETS) { if (buf[0]) strcat(buf, "  "); upper(b, sizeof b, eq_names[s->eq]); strcat(buf, b); }
+        if (buf[0]) gfx_text(SCR_W - 18 - sw - 20 - gfx_text_w(buf, FONT_S), 22, buf, t->dim, FONT_S);
+        hrule(t, 36);
+        hrule(t, 196);
 
-        const int icx = ix + iw - 9;                                   /* play / pause mark at the right of the title */
-        if (u->paused) { gfx_rrect(icx, cy + 12, 3, 10, 1, t->c3, t->c3, 256); gfx_rrect(icx + 6, cy + 12, 3, 10, 1, t->c3, t->c3, 256); }
-        else gfx_play_icon(icx, cy + 12, 10, t->c3);
-        scroll_line(ix, cy + 9, u->title ? u->title : "", t->text, FONT_M, iw - 26, u->frame);
-
-        /* only what is switched on: shuffle, repeat, sound preset */
-        buf[0] = 0;
-        if (s->shuffle) strcat(buf, "Shuffle");
-        if (s->repeat) { if (buf[0]) strcat(buf, ", "); strcat(buf, s->repeat == 2 ? "Repeat one" : "Repeat"); }
-        if (s->eq > 0 && s->eq < EQ_PRESETS) { if (buf[0]) strcat(buf, ", "); strcat(buf, eq_names[s->eq]); }
-        int mw = buf[0] ? gfx_text_w(buf, FONT_S) : 0;
-        if (mw) gfx_text(ix + iw - mw, cy + 29, buf, t->dim, FONT_S);
-        scroll_line(ix, cy + 28, u->artist ? u->artist : "", t->dim, FONT_S, iw - mw - (mw ? 16 : 0), u->frame);
-
-        /* time, progress bar, time left */
-        const int ry = cy + 46, bx0 = ix + 38, bw = iw - 38 - 50, by = ry + 5;
+        /* bottom: title, artist, time, progress */
+        scroll_line(18, 203, u->title ? u->title : "", t->text, FONT_XL, 444, u->frame);
         fmt_time(a, u->pos_ms);
-        gfx_text(ix, ry, a, t->text, FONT_S);
-        if (u->total_ms > 0) { fmt_time(b, u->total_ms); snprintf(buf, sizeof buf, "~%s", b); }
-        else snprintf(buf, sizeof buf, "--:--");
-        gfx_text(ix + iw - gfx_text_w(buf, FONT_S), ry, buf, t->dim, FONT_S);
-        gfx_rrect(bx0, by, bw, 3, 1, t->text, t->text, 40);
+        if (u->total_ms > 0) { fmt_time(b, u->total_ms); snprintf(buf, sizeof buf, "%s / %s", a, b); }
+        else snprintf(buf, sizeof buf, "%s / --:--", a);
+        int tw = gfx_text_w(buf, FONT_M);
+        gfx_text(SCR_W - 18 - tw, 233, buf, t->dim, FONT_M);
+        scroll_line(18, 233, u->artist ? u->artist : "", t->acc, FONT_M, 444 - tw - 16, u->frame);
+
+        const int bx = 18, bw = 444, by = 252, bh = 14;
         int fw;
         if (u->total_ms > 0) {
             fw = (int)((long long)u->pos_ms * bw / u->total_ms);
             if (fw > bw) fw = bw;
         } else {
-            fw = (u->pos_ms / 1000) % bw / 8;                          /* unknown length: a little crawl */
+            fw = (u->pos_ms / 1000) % bw / 8;                        /* unknown length: a little crawl */
         }
-        if (fw < 3) fw = 3;
-        gfx_rrect(bx0, by, fw, 3, 1, t->c1, gfx_mix(t->c1, t->c3, fw * 256 / bw + 30), 256);
-        float kx = (float)(bx0 + fw);
-        if (kx < bx0 + 4) kx = bx0 + 4;
-        gfx_circle(kx, by + 1.5f, 7.0f, t->c2, 46);
-        gfx_circle(kx, by + 1.5f, 4.0f, t->text, 256);
+        if (fw < 2) fw = 2;
+        uint32_t dots = gfx_mix(t->bg, t->text, 52);
+        for (int j = 0; j < bh; j++)                                 /* the part still to play is a fine dot grid */
+            for (int i = fw + (((fw + j) & 1) ? 1 : 0); i < bw; i += 2) gfx_px(bx + i, by + j, dots);
+        gfx_rect(bx, by, fw, bh, t->acc);
+        gfx_rect(bx + fw - 2, by, 2, bh, t->text);
 
         if (u->show_help && !u->toast) {
-            static const char *const h[3] = {
-                "X Play/Pause    L / R Track    Left / Right Seek    Volume: PSP keys",
-                "Down Sound    Square Animation    Triangle Theme    Up Stats    O Hide HUD",
+            static const char *const h[4] = {
+                "X Play/Pause    L / R Track    Left / Right Seek",
+                "Down Sound    Square Animation    Triangle Theme",
+                "Up Stats    O Hide screen text    Volume: PSP keys",
                 "Start Library    Select Settings" };
-            gfx_rrect(24, 120, 432, 56, 14, t->bg, t->bg, 222);
-            for (int i = 0; i < 3; i++) gfx_text((SCR_W - gfx_text_w(h[i], FONT_S)) / 2, 126 + i * 16, h[i], i == 2 ? t->text : t->dim, FONT_S);
+            gfx_rect(26, 76, 428, 86, t->bg);
+            box(26, 76, 428, 86, rule_col(t));
+            gfx_rect(26, 76, 4, 86, t->acc);
+            for (int i = 0; i < 4; i++) gfx_text(44, 87 + i * 16, h[i], i == 3 ? t->text : t->dim, FONT_S);
         }
     }
     if (u->toast && u->toast[0]) toast_pill(t, u->toast);
@@ -181,47 +175,60 @@ void ui_draw_list(const Settings *s, int count, int sel, int top, int playing,
 {
     const Theme *t = &viz_themes[s->theme];
     char buf[200], row[200];
-    const int y0 = 48, rh = 24, textx = 54, maxw = SCR_W - textx - 26;
+    const int y0 = 60, rh = 18, lx = 12, lw = 300;
+    const int digits = count >= 1000 ? 4 : (count >= 100 ? 3 : 2);
+    const int textx = 18 + digits * 8 + 14, maxw = lx + lw - textx - 8;
+    const uint32_t sc = sel_col(t);
 
-    gfx_blend_rect(0, 0, SCR_W, SCR_H, t->bg, 238);
-
-    gfx_text(20, 5, "Library", t->text, FONT_XL);
-    gfx_rrect(22, 39, 34, 3, 1, t->c1, t->c3, 256);
-    snprintf(buf, sizeof buf, "%d / %d", count ? sel + 1 : 0, count);
-    gfx_text(SCR_W - 22 - gfx_text_w(buf, FONT_M), 16, buf, t->dim, FONT_M);
+    viz_backdrop(s);
+    top_row(t, "MUSIC PLAYER", "MS0:/MUSIC", t->dim);
+    gfx_text(18, 26, "LIBRARY", t->text, FONT_XL);
+    {
+        int bw = gfx_text_w("TRACKS", FONT_S) + 16;
+        gfx_rect(SCR_W - 18 - bw, 29, bw, 16, sc);
+        gfx_text(SCR_W - 18 - bw + 8, 31, "TRACKS", t->bg, FONT_S);
+    }
+    hrule(t, 55);
 
     for (int r = 0; r < UI_LIST_ROWS; r++) {
         int i = top + r;
         if (i >= count) break;
         int y = y0 + r * rh, isel = i == sel, iplay = i == playing;
-        if (isel) {
-            gfx_rrect(10, y, SCR_W - 34, rh - 2, 9, t->c1, t->c2, 84);
-            gfx_rrect(15, y + 5, 3, rh - 12, 1, t->c3, t->c3, 256);
-        }
-        if (iplay) {                                             /* three bars bobbing at different speeds */
-            for (int k = 0; k < 3; k++) {
-                int per = 10 + k * 4, ph = (frame + k * 7) % per, tri = ph < per / 2 ? ph : per - ph;
-                int hh = 3 + tri * 9 / (per / 2);
-                gfx_rrect(26 + k * 5, y + 17 - hh, 3, hh, 1, t->c3, t->c3, 256);
-            }
-        }
-        uint32_t fg = isel ? t->text : (iplay ? t->c3 : body_col(t));
+        uint32_t fg = isel ? t->bg : (iplay ? t->acc : body_col(t));
+        if (isel) gfx_rect(lx, y, lw, rh - 1, sc);
+        if (iplay) gfx_play_icon(18, y + 3, 10, isel ? t->bg : t->acc);
+        else { snprintf(row, sizeof row, "%0*d", digits, i + 1); gfx_text(18, y + 1, row, isel ? t->bg : t->dim, FONT_M); }
         snprintf(buf, sizeof buf, "%s", name_of(i));
-        if (isel) scroll_line(textx, y + 2, buf, fg, FONT_M, maxw, sel_age);
-        else { fit(row, sizeof row, buf, maxw, FONT_M); gfx_text(textx, y + 2, row, fg, FONT_M); }
+        if (isel) scroll_line(textx, y + 1, buf, fg, FONT_M, maxw, sel_age);
+        else { fit(row, sizeof row, buf, maxw, FONT_M); gfx_text(textx, y + 1, row, fg, FONT_M); }
     }
 
     if (count > UI_LIST_ROWS) {                                  /* scroll bar */
-        int ty = y0, th = UI_LIST_ROWS * rh - 2;
-        int bh = th * UI_LIST_ROWS / count;
-        if (bh < 16) bh = 16;
-        int by = ty + (th - bh) * top / (count - UI_LIST_ROWS);
-        gfx_rrect(SCR_W - 16, ty, 4, th, 2, t->text, t->text, 30);
-        gfx_rrect(SCR_W - 16, by, 4, bh, 2, t->c2, t->c3, 256);
+        int th = UI_LIST_ROWS * rh - 1, bh = th * UI_LIST_ROWS / count;
+        if (bh < 12) bh = 12;
+        int by = y0 + (th - bh) * top / (count - UI_LIST_ROWS);
+        gfx_rect(lx + lw + 4, y0, 2, th, rule_col(t));
+        gfx_rect(lx + lw + 4, by, 2, bh, t->acc);
     }
 
-    static const Hint hints[] = { { 0, "Play" }, { 2, "Now playing" }, { -1, "Left / Right  Page" }, { 1, "Back" } };
-    hint_row(t, 250, hints, 4);
+    /* what is playing now: cover, name, position */
+    const int px = 330;
+    if (s->cover) viz_cover(s, px, 62);
+    if (playing >= 0 && playing < count) {
+        scroll_line(px, 197, name_of(playing), t->text, FONT_M, 128, frame);
+        gfx_text(px, 217, "NOW PLAYING", t->acc, FONT_S);
+        snprintf(buf, sizeof buf, "%02d/%02d", playing + 1, count);
+        gfx_text(px + 128 - gfx_text_w(buf, FONT_S), 217, buf, t->dim, FONT_S);
+    }
+
+    hrule(t, 246);
+    int x = 18;
+    x = key_hint(t, x, 251, "X", "PLAY");
+    x = key_hint(t, x, 251, "TRI", "NOW PLAYING");
+    x = key_hint(t, x, 251, "L/R", "PAGE");
+    key_hint(t, x, 251, "O", "BACK");
+    snprintf(buf, sizeof buf, "%d / %d", count ? sel + 1 : 0, count);
+    gfx_text(SCR_W - 18 - gfx_text_w(buf, FONT_S), 252, buf, t->dim, FONT_S);
 }
 
 /* ---------------- settings ---------------- */
@@ -284,38 +291,52 @@ int ui_settings_change(Settings *s, int item, int dir)
 void ui_draw_settings(const Settings *s, int sel)
 {
     const Theme *t = &viz_themes[s->theme];
-    char val[40];
-    const int y0 = 42, rh = 16, vx = 268;
+    char val[40], buf[40];
+    const int y0 = 24, rh = 16, vx = 250;
+    const uint32_t sc = sel_col(t);
 
-    gfx_blend_rect(0, 0, SCR_W, SCR_H, t->bg, 238);
-    gfx_text(20, 2, "Settings", t->text, FONT_XL);
-    gfx_rrect(22, 36, 34, 3, 1, t->c1, t->c3, 256);
+    viz_backdrop(s);
+    top_row(t, "MUSIC PLAYER", "SETTINGS", t->acc);
 
     for (int i = 0; i < UI_SETTING_COUNT; i++) {
         int y = y0 + i * rh, isel = i == sel;
-        if (isel) gfx_rrect(10, y, SCR_W - 20, rh - 1, 7, t->c1, t->c2, 84);
-        gfx_text(24, y - 2, setting_labels[i], isel ? t->text : body_col(t), FONT_M);
+        uint32_t fg = isel ? t->bg : body_col(t), on = isel ? t->bg : t->acc;
+        if (isel) gfx_rect(12, y, SCR_W - 24, rh - 1, sc);
+        gfx_text(22, y, setting_labels[i], fg, FONT_M);
         int v = setting_value(s, i, val, sizeof val), kind = setting_kind(i);
-        uint32_t vc = isel ? t->c3 : t->dim;
-        if (kind == 1) {                                         /* on / off switch */
-            gfx_rrect(vx, y + 2, 28, 11, 5, v ? t->c1 : t->text, v ? t->c3 : t->text, v ? 256 : 50);
-            gfx_circle(vx + (v ? 22.0f : 6.0f), y + 7.5f, 4.0f, v ? t->text : t->dim, 256);
-        } else if (kind == 2) {                                  /* slider */
-            int max = i == UI_SET_SENS ? 10 : 9, fw = 100 * v / max;
-            gfx_rrect(vx, y + 6, 100, 4, 2, t->text, t->text, 44);
-            gfx_rrect(vx, y + 6, fw, 4, 2, t->c1, t->c3, 256);
-            gfx_circle(vx + (float)fw, y + 8.0f, 4.0f, t->text, 256);
-            gfx_text(vx + 112, y - 2, val, vc, FONT_M);
+        if (kind == 1) {                                         /* on / off tag */
+            const char *w = v ? "ON" : "OFF";
+            int bw = 34;
+            if (v) {
+                gfx_rect(vx, y + 1, bw, 13, on);
+                gfx_text(vx + (bw - gfx_text_w(w, FONT_S)) / 2, y + 2, w, isel ? sc : t->bg, FONT_S);
+            } else {
+                box(vx, y + 1, bw, 13, isel ? t->bg : rule_col(t));
+                gfx_text(vx + (bw - gfx_text_w(w, FONT_S)) / 2, y + 2, w, isel ? t->bg : t->dim, FONT_S);
+            }
+        } else if (kind == 2) {                                  /* slider: a row of small blocks */
+            int max = i == UI_SET_SENS ? 10 : 9;
+            for (int k = 0; k < max; k++) {
+                uint32_t c = k < v ? on : (isel ? gfx_mix(sc, t->bg, 110) : rule_col(t));
+                gfx_rect(vx + k * 10, y + 3, 8, 9, c);
+            }
+            gfx_text(vx + max * 10 + 8, y, val, isel ? t->bg : t->dim, FONT_M);
         } else {
-            gfx_text(vx, y - 2, val, vc, FONT_M);
+            gfx_text(vx, y, val, isel ? t->bg : t->dim, FONT_M);
             if (isel) {
-                chevron((float)(vx - 14), y + 4.0f, -1, t->c3);
-                chevron((float)(vx + gfx_text_w(val, FONT_M) + 10), y + 4.0f, 1, t->c3);
+                gfx_text(vx - 16, y, "<", t->bg, FONT_M);
+                gfx_text(vx + gfx_text_w(val, FONT_M) + 8, y, ">", t->bg, FONT_M);
             }
         }
     }
-    static const Hint hints[] = { { -1, "Up / Down  Select" }, { -1, "Left / Right  Change" }, { 1, "Back" } };
-    hint_row(t, 254, hints, 3);
+
+    hrule(t, 246);
+    int x = 18;
+    x = key_hint(t, x, 251, "UP/DOWN", "SELECT");
+    x = key_hint(t, x, 251, "L/R", "CHANGE");
+    key_hint(t, x, 251, "O", "BACK");
+    snprintf(buf, sizeof buf, "%d / %d", sel + 1, UI_SETTING_COUNT);
+    gfx_text(SCR_W - 18 - gfx_text_w(buf, FONT_S), 252, buf, t->dim, FONT_S);
 }
 
 /* ---------------- message card ---------------- */
@@ -323,11 +344,17 @@ void ui_draw_settings(const Settings *s, int sel)
 void ui_draw_notice(const Settings *s, const char *heading, const char **lines, int n)
 {
     const Theme *t = &viz_themes[s->theme];
-    int h = 52 + n * 19, y = (SCR_H - h) / 2, x = 30, w = SCR_W - 60;
-    gfx_blend_rect(0, 0, SCR_W, SCR_H, t->bg, 150);
-    gfx_rrect(x - 1, y - 1, w + 2, h + 2, 19, t->c1, t->c3, 200);
-    gfx_rrect(x, y, w, h, 18, t->bg, t->bg, 252);
-    gfx_text((SCR_W - gfx_text_w(heading, FONT_L)) / 2, y + 14, heading, t->text, FONT_L);
-    for (int i = 0; i < n; i++)
-        gfx_text((SCR_W - gfx_text_w(lines[i], FONT_M)) / 2, y + 46 + i * 19, lines[i], t->dim, FONT_M);
+    int mw = gfx_text_w(heading, FONT_L);
+    for (int i = 0; i < n; i++) { int w = gfx_text_w(lines[i], FONT_M); if (w > mw) mw = w; }
+    int w = mw + 56, h = 58 + n * 18, x, y;
+    if (w > SCR_W - 20) w = SCR_W - 20;
+    if (w < 260) w = 260;
+    x = (SCR_W - w) / 2; y = (SCR_H - h) / 2;
+    gfx_blend_rect(0, 0, SCR_W, SCR_H, t->bg, 170);
+    gfx_rect(x, y, w, h, t->bg);
+    box(x, y, w, h, rule_col(t));
+    gfx_rect(x, y, 4, h, t->acc);
+    gfx_text(x + 22, y + 14, heading, t->acc, FONT_L);
+    gfx_rect(x + 22, y + 38, w - 44, 1, rule_col(t));
+    for (int i = 0; i < n; i++) gfx_text(x + 22, y + 48 + i * 18, lines[i], t->dim, FONT_M);
 }

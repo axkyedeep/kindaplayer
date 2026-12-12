@@ -1,6 +1,6 @@
 # Music Player for PSP Go
 
-A small MP3 player with a clean, modern look: a smooth font, rounded cards, five colour themes and five switchable animations. It plays MP3 files from the M2 card using the PSP's own hardware MP3 decoder.
+A small MP3 player with a dark terminal look: a monospace font, a faint grid, sharp edges, thin rules, accent-coloured highlights, five colour themes and five switchable animations. It plays MP3 files from the M2 card using the PSP's own hardware MP3 decoder.
 
 **Status:** the screens, animations and menus were rendered and checked on a computer, and the audio pipeline was run against a simulated PSP with a slow, stalling memory card. The real PSP is the final test: please report anything that misbehaves.
 
@@ -51,9 +51,9 @@ In the library: Up/Down move, Left/Right page, **Triangle** jumps to the song th
 Select opens the settings; changes show live behind the menu and are saved to `settings.cfg` next to the EBOOT.
 
 - **Animation:** Bars, Prism (a beam of light through a glass prism; the rainbow spreads wider and throws sparks on every beat), Drift (a sports car sliding down a night road with tyre smoke; the music sets the speed and the smoke, and the beat makes the car pop flames and flash its lights), Aurora, Radial
-- **Sound:** Normal, Bass Boost, Bass Max, Hip Hop, Dance, Rock, Pop, Jazz, Classical, Vocal, Treble. This is a 5-band equaliser; the active preset is shown at the bottom of the player screen (a coloured tag such as `Jazz`). Presets lower the overall level a little to avoid distortion, so raise the PSP volume if needed. Press **Down** on the player screen to cycle presets without opening the menu
-- **Colour theme:** Midnight, Ocean, Sunset, Emerald, Graphite
-- **Cover art:** Off, Colour (the real picture) or Themed (the picture recoloured in the theme's colours). The cover sits in a rounded tile that glows on the beat; songs without a usable cover show a gradient tile with a music note
+- **Sound:** Normal, Bass Boost, Bass Max, Hip Hop, Dance, Rock, Pop, Jazz, Classical, Vocal, Treble. This is a 5-band equaliser; the active preset is shown in the second row at the top of the player screen (for example `JAZZ`). Presets lower the overall level a little to avoid distortion, so raise the PSP volume if needed. Press **Down** on the player screen to cycle presets without opening the menu
+- **Colour theme:** Amber (black with amber highlights, the default), Paper (dark ink on cream with red highlights, and the cover is printed as a two-colour dither), Phosphor (green), Ice (blue), Coral
+- **Cover art:** Off, Colour (the real picture) or Themed (the picture recoloured in the theme's colours). The cover sits in a sharp square with accent brackets in the corners that breathe on the beat; songs without a usable cover show a plain tile with a music note
 - **Sensitivity** and **Speed** of the animations
 - **Bars:** 16 or 32 (Bars and Radial)
 - **Glow:** soft glow and reflections behind the animation, on or off (turn it off if you want the lightest possible drawing)
@@ -81,9 +81,10 @@ Select opens the settings; changes show live behind the menu and are saved to `s
 
 ## If the sound stutters
 
-Press **Up** on the player screen to show a line of numbers under the title bar:
+Press **Up** on the player screen to show a small box of numbers under the top rows (two lines):
 
-`ahead 1024K  card<=12ms  dec<=3ms  eq<=4ms  gap<=78ms  dry 0  blk 16`
+`ahead 1024K   card<=12ms   dec<=3ms`
+`eq<=4ms   gap<=78ms   dry 0   blk 16`
 
 - **ahead**: how much of the song is already loaded in memory (up to about 1024K). If this stays near 0, the card is the problem.
 - **card<=**: the slowest single read from the card, in milliseconds. A few hundred means a slow card or card reader.
@@ -93,4 +94,8 @@ Press **Up** on the player screen to show a line of numbers under the title bar:
 - **dry**: how many times the decoder fell behind the speaker. Should stay 0.
 - **blk**: decoded blocks waiting, normally 14 to 16.
 
-If it still stutters, send me a photo of this line while it happens.
+If it still stutters, send me a photo of these numbers while it happens.
+
+## Credits
+
+The text is set in **Space Mono** (Colophon Foundry), used under the SIL Open Font License 1.1. The letters are pre-rendered into `font_ui.h`, so the font file is not needed on the PSP.

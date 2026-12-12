@@ -970,7 +970,7 @@ static void toast(const char *a, const char *b)
 
 static void draw_notice_frame(const char *heading, const char **lines, int n)
 {
-    gfx_clear(viz_themes[g_set.theme].bg);
+    viz_backdrop(&g_set);
     ui_draw_notice(&g_set, heading, lines, n);
     present(1);
 }
@@ -1161,13 +1161,15 @@ int main(int argc, char **argv)
             u.toast = g_toast_t > 0 ? g_toast : NULL;
             ui_draw_player(&u, &g_set);
             if (g_info) {                                /* what the audio pipeline is doing right now */
-                char st[96];
+                char st[96], st2[96];
                 const Theme *t = &viz_themes[g_set.theme];
-                snprintf(st, sizeof st, "ahead %dK  card<=%dms  dec<=%dms  eq<=%dms  gap<=%dms  dry %d  blk %d",
-                         (int)((g_ld.hi - g_ld.lo) / 1024), g_ld.max_ms, g_pl.dec_max_ms,
-                         g_pl.eq_max_ms, g_pl.gap_max_ms, g_pl.dry, g_wr - g_rd);
-                gfx_rrect(8, 32, gfx_text_w(st, FONT_S) + 16, 18, 9, t->bg, t->bg, 220);
-                gfx_text(16, 33, st, t->text, FONT_S);
+                snprintf(st, sizeof st, "ahead %dK   card<=%dms   dec<=%dms", (int)((g_ld.hi - g_ld.lo) / 1024), g_ld.max_ms, g_pl.dec_max_ms);
+                snprintf(st2, sizeof st2, "eq<=%dms   gap<=%dms   dry %d   blk %d", g_pl.eq_max_ms, g_pl.gap_max_ms, g_pl.dry, g_wr - g_rd);
+                int sw = gfx_text_w(st, FONT_S) > gfx_text_w(st2, FONT_S) ? gfx_text_w(st, FONT_S) : gfx_text_w(st2, FONT_S);
+                gfx_rect(18, 42, sw + 20, 38, t->bg);
+                gfx_rect(18, 42, 3, 38, t->acc);
+                gfx_text(28, 46, st, t->text, FONT_S);
+                gfx_text(28, 62, st2, t->text, FONT_S);
             }
         }
 

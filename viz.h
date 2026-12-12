@@ -12,6 +12,8 @@
 typedef struct {
     const char *name;
     uint32_t bg, c1, c2, c3, text, dim;   /* c1..c3 = accent gradient (low to high), dim = secondary text */
+    uint32_t acc;                         /* accent for labels, the artist, the progress bar, cover brackets */
+    int light;                            /* 1 = paper-like theme (dark ink on a light page) */
 } Theme;
 
 typedef struct {
@@ -53,5 +55,10 @@ void viz_init(void);
 void viz_analyze(const int16_t *mono, const Settings *s);
 /* Draw the selected animation full-screen into gfx_fb. */
 void viz_draw(const Settings *s);
+/* page background with the faint grid; the whole screen, or only the rows y0..y1-1 */
+void viz_backdrop(const Settings *s);
+void viz_backdrop_rows(const Settings *s, int y0, int y1);
+/* the cover (or a placeholder) as a sharp 128 x 128 picture at x, y */
+void viz_cover(const Settings *s, int x, int y);
 
 #endif

@@ -7,12 +7,12 @@
 #define SETTINGS_MAGIC 0x52504C35
 
 const Theme viz_themes[NUM_THEMES] = {
-    /* name        background        accent low         accent mid         accent high        text               secondary text */
-    { "Midnight", RGB(9,10,22),    RGB(88,101,242),   RGB(155,92,246),   RGB(240,98,190),   RGB(240,242,255),  RGB(128,134,170) },
-    { "Ocean",    RGB(5,14,26),    RGB(16,120,210),   RGB(36,190,238),   RGB(150,240,255),  RGB(232,246,255),  RGB(110,145,172) },
-    { "Sunset",   RGB(22,9,14),    RGB(232,72,110),   RGB(251,127,78),   RGB(255,208,120),  RGB(255,240,232),  RGB(172,126,126) },
-    { "Emerald",  RGB(5,18,15),    RGB(16,150,110),   RGB(45,212,170),   RGB(190,250,120),  RGB(232,255,246),  RGB(110,160,145) },
-    { "Graphite", RGB(12,12,14),   RGB(110,118,130),  RGB(170,178,190),  RGB(255,255,255),  RGB(245,245,247),  RGB(125,128,138) },
+    /* name       background        accent low         accent mid         accent high        text               secondary text     accent (labels)    light */
+    { "Amber",    RGB(11,11,10),    RGB(140,92,38),    RGB(214,168,98),   RGB(255,224,160),  RGB(232,230,223),  RGB(128,125,116),  RGB(214,168,98),   0 },
+    { "Paper",    RGB(232,228,216), RGB(44,42,36),     RGB(206,62,46),    RGB(240,132,52),   RGB(24,23,18),     RGB(118,114,100),  RGB(206,62,46),    1 },
+    { "Phosphor", RGB(6,11,8),      RGB(24,110,64),    RGB(74,222,128),   RGB(196,255,206),  RGB(214,238,222),  RGB(100,132,110),  RGB(74,222,128),   0 },
+    { "Ice",      RGB(7,10,15),     RGB(30,96,170),    RGB(92,192,238),   RGB(204,242,255),  RGB(224,236,246),  RGB(106,128,150),  RGB(92,192,238),   0 },
+    { "Coral",    RGB(14,9,10),     RGB(156,52,72),    RGB(240,118,112),  RGB(255,214,170),  RGB(244,232,228),  RGB(140,118,116),  RGB(240,118,112),  0 },
 };
 
 const char *viz_anim_names[NUM_ANIMS] = { "Bars", "Prism", "Drift", "Aurora", "Radial" };
@@ -189,10 +189,40 @@ static uint32_t grad(const Theme *t, float x)
     return gfx_mix(t->c2, t->c3, (int)((x - 0.5f) * 512.0f));
 }
 
-/* smooth dark gradient with a breath of accent colour at the bottom that follows the bass */
+/* flat page colour with a faint 24 px grid, built once per theme and copied for every frame */
+static uint32_t bg_cache[BUF_STRIDE * SCR_H];
+static int bg_theme = -1;
+
+static void bg_ensure(int idx)
+{
+    if (idx == bg_theme) return;
+    const Theme *t = &viz_themes[idx];
+    uint32_t line = gfx_mix(t->bg, t->text, t->light ? 22 : 12);
+    for (int y = 0; y < SCR_H; y++) {
+        uint32_t *row = bg_cache + y * BUF_STRIDE;
+        for (int x = 0; x < BUF_STRIDE; x++) row[x] = (x < SCR_W && (x % 24 == 0 || y % 24 == 0)) ? line : t->bg;
+    }
+    bg_theme = idx;
+}
+
 static void backdrop(const Theme *t)
 {
-    gfx_vgrad(0, 0, SCR_W, SCR_H, t->bg, gfx_mix(t->bg, t->c1, 34 + (int)(viz.bass * 34.0f)));
+    bg_ensure((int)(t - viz_themes));
+    memcpy(gfx_fb, bg_cache, sizeof bg_cache);
+}
+
+void viz_backdrop(const Settings *s)
+{
+    bg_ensure(s->theme);
+    memcpy(gfx_fb, bg_cache, sizeof bg_cache);
+}
+
+void viz_backdrop_rows(const Settings *s, int y0, int y1)
+{
+    bg_ensure(s->theme);
+    if (y0 < 0) y0 = 0;
+    if (y1 > SCR_H) y1 = SCR_H;
+    if (y1 > y0) memcpy(gfx_fb + y0 * BUF_STRIDE, bg_cache + y0 * BUF_STRIDE, (size_t)(y1 - y0) * BUF_STRIDE * sizeof(uint32_t));
 }
 
 /* ---- Bars: rounded gradient bars with soft glow, mirrored reflection and floating peak caps ---- */
@@ -647,15 +677,15 @@ static uint32_t ramp(const Theme *t, int u)
     return gfx_mix(t->c2, t->c3, (u - 170) * 3);
 }
 
-/* no cover in the file: a gradient tile with a music note */
+/* no cover in the file: a flat tile with a music note */
 static void draw_placeholder(const Theme *t, int x, int y, int size)
 {
+    uint32_t base = gfx_mix(t->bg, t->c2, t->light ? 50 : 34), w = t->light ? t->text : t->c2;
     for (int j = 0; j < size; j++) {
         uint32_t *row = gfx_fb + (y + j) * BUF_STRIDE + x;
-        for (int i = 0; i < size; i++) row[i] = gfx_mix(t->c1, t->c3, (i + (size - j)) * 256 / (2 * size));
+        for (int i = 0; i < size; i++) row[i] = base;
     }
     float cx = x + size * 0.5f, cy = y + size * 0.5f;
-    uint32_t w = RGB(255, 255, 255);
     gfx_line_aa(cx - 11.5f, cy + 20.0f, cx - 11.5f, cy - 24.0f, 4.0f, w, 235);
     gfx_line_aa(cx + 24.5f, cy + 12.0f, cx + 24.5f, cy - 32.0f, 4.0f, w, 235);
     gfx_line_aa(cx - 13.5f, cy - 24.0f, cx + 26.5f, cy - 32.0f, 8.0f, w, 235);
@@ -663,20 +693,22 @@ static void draw_placeholder(const Theme *t, int x, int y, int size)
     gfx_circle(cx + 16.0f, cy + 16.0f, 9.5f, w, 240);
 }
 
-static void draw_cover_tile(const Theme *t, const Settings *s)
+void viz_cover(const Settings *s, int x, int y)
 {
-    enum { R = 12 };
-    const int x = 20, y = 38, size = 128;
-    static uint32_t saved[4][R * R];
-    const uint32_t black = RGB(0, 0, 0);
-    gfx_rrect(x - 5, y + 3, size + 10, size + 10, 16, black, black, 70);          /* soft shadow */
-    if (viz.beat > 0.05f) gfx_rrect(x - 4, y - 4, size + 8, size + 8, R + 4, t->c2, t->c3, (int)(viz.beat * 120.0f));
-    const int cxs[4] = { x, x + size - R, x, x + size - R }, cys[4] = { y, y, y + size - R, y + size - R };
-    for (int k = 0; k < 4; k++)
-        for (int j = 0; j < R; j++) memcpy(&saved[k][j * R], gfx_fb + (cys[k] + j) * BUF_STRIDE + cxs[k], R * sizeof(uint32_t));
-
+    const Theme *t = &viz_themes[s->theme];
+    const int size = 128;
     if (!cover_ok) {
         draw_placeholder(t, x, y, size);
+    } else if (t->light) {                                        /* paper: two-colour dithered print */
+        static const uint8_t bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+        for (int cy = 0; cy < COVER_H; cy++) {
+            uint32_t *d0 = gfx_fb + (y + cy * 2) * BUF_STRIDE + x, *d1 = d0 + BUF_STRIDE;
+            for (int cx = 0; cx < COVER_W; cx++) {
+                int l = ((int)cover_lum[cy * COVER_W + cx] - 128) * 5 / 4 + 128;
+                uint32_t c = l * 16 / 256 > bayer[(cy & 3) * 4 + (cx & 3)] ? t->bg : t->text;
+                d0[cx * 2] = d0[cx * 2 + 1] = d1[cx * 2] = d1[cx * 2 + 1] = c;
+            }
+        }
     } else {
         if (s->cover == 2 && cover_pal_theme != s->theme) {
             for (int i = 0; i < 256; i++) cover_pal[i] = ramp(t, i);
@@ -690,16 +722,24 @@ static void draw_cover_tile(const Theme *t, const Settings *s)
             }
         }
     }
-    for (int k = 0; k < 4; k++)                                   /* round the corners */
-        for (int j = 0; j < R; j++)
-            for (int i = 0; i < R; i++) {
-                int ci = (k & 1) ? R - 1 - i : i, cj = (k & 2) ? R - 1 - j : j;     /* distance from the tile corner */
-                float dx = R - (ci + 0.5f), dy = R - (cj + 0.5f);
-                float cov = (float)R - sqrtf(dx * dx + dy * dy) + 0.5f;
-                if (cov >= 1.0f) continue;
-                uint32_t *p = gfx_fb + (cys[k] + j) * BUF_STRIDE + cxs[k] + i;
-                *p = gfx_mix(saved[k][j * R + i], *p, cov <= 0.0f ? 0 : (int)(cov * 256.0f));
-            }
+    uint32_t edge = gfx_mix(t->bg, t->text, 60);                  /* thin frame */
+    gfx_rect(x - 1, y - 1, size + 2, 1, edge);
+    gfx_rect(x - 1, y + size, size + 2, 1, edge);
+    gfx_rect(x - 1, y, 1, size, edge);
+    gfx_rect(x + size, y, 1, size, edge);
+}
+
+/* the cover in the animation view, with accent brackets that breathe on the beat */
+static void draw_cover_tile(const Theme *t, const Settings *s)
+{
+    const int x = 26, y = 54, size = 128, len = 14;
+    int off = 7 + (int)(viz.beat * 3.0f);
+    uint32_t c = t->acc;
+    viz_cover(s, x, y);
+    gfx_rect(x - off, y - off, len, 2, c);                        gfx_rect(x - off, y - off, 2, len, c);
+    gfx_rect(x + size + off - len, y - off, len, 2, c);           gfx_rect(x + size + off - 2, y - off, 2, len, c);
+    gfx_rect(x - off, y + size + off - 2, len, 2, c);             gfx_rect(x - off, y + size + off - len, 2, len, c);
+    gfx_rect(x + size + off - len, y + size + off - 2, len, 2, c); gfx_rect(x + size + off - 2, y + size + off - len, 2, len, c);
 }
 
 void viz_draw(const Settings *s)
